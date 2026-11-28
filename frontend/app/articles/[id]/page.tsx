@@ -44,8 +44,45 @@ function CommentItem({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [deleting, setDeleting] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
+  const [editBody, setEditBody] = useState('');
+  const [editSaving, setEditSaving] = useState(false);
+  const [editError, setEditError] = useState('');
+  const [editingReplyId, setEditingReplyId] = useState<number | null>(null);
+  const [editReplyBody, setEditReplyBody] = useState('');
+  const [editReplySaving, setEditReplySaving] = useState(false);
 
   const canDelete = currentUser && !comment.is_deleted && (comment.user === currentUser || isAdmin);
+  const canEdit = currentUser && !comment.is_deleted && comment.user === currentUser;
+
+  async function submitEdit() {
+    if (!editBody.trim()) return;
+    setEditSaving(true);
+    setEditError('');
+    try {
+      await api.patch(`/comments/${comment.id}/`, { body: editBody.trim() });
+      mutate(`/articles/${articleId}/comments/`);
+      setEditOpen(false);
+    } catch {
+      setEditError('Failed to save. Try again.');
+    } finally {
+      setEditSaving(false);
+    }
+  }
+
+  async function submitReplyEdit(replyId: number) {
+    if (!editReplyBody.trim()) return;
+    setEditReplySaving(true);
+    try {
+      await api.patch(`/comments/${replyId}/`, { body: editReplyBody.trim() });
+      mutate(`/articles/${articleId}/comments/`);
+      setEditingReplyId(null);
+    } catch {
+      // silent — keep edit open
+    } finally {
+      setEditReplySaving(false);
+    }
+  }
 
   async function submitReply() {
     if (!replyBody.trim()) return;
@@ -88,14 +125,38 @@ function CommentItem({
                 <span className="text-sm font-semibold">{comment.user}</span>
                 <span className="text-xs text-gray-400">{new Date(comment.created_at).toLocaleDateString()}</span>
               </div>
-              <p className="text-sm text-gray-800 leading-relaxed whitespace-pre-wrap">{comment.body}</p>
+              {editOpen ? (
+                <div className="mt-1 space-y-1.5">
+                  <textarea
+                    rows={3}
+                    value={editBody}
+                    onChange={e => setEditBody(e.target.value.slice(0, MAX_COMMENT))}
+                    className="w-full text-sm border rounded px-3 py-2 resize-none focus:outline-none focus:ring-1"
+                    style={{ borderColor: 'var(--border)', '--tw-ring-color': 'var(--accent)' } as React.CSSProperties}
+                  />
+                  {editError && <p className="text-xs text-red-500">{editError}</p>}
+                  <div className="flex gap-2">
+                    <button onClick={submitEdit} disabled={editSaving} className="text-xs px-3 py-1.5 rounded font-medium text-white disabled:opacity-50" style={{ background: 'var(--accent)' }}>
+                      {editSaving ? 'Saving…' : 'Save'}
+                    </button>
+                    <button onClick={() => { setEditOpen(false); setEditError(''); }} className="text-xs px-3 py-1.5 rounded border hover:bg-gray-50">Cancel</button>
+                  </div>
+                </div>
+              ) : (
+                <p className="text-sm text-gray-800 leading-relaxed whitespace-pre-wrap">{comment.body}</p>
+              )}
               <div className="flex gap-3 mt-1">
-                {currentUser && (
+                {currentUser && !editOpen && (
                   <button onClick={() => setReplyOpen(o => !o)} className="text-xs text-gray-400 hover:text-gray-700">
                     Reply
                   </button>
                 )}
-                {canDelete && (
+                {canEdit && !editOpen && (
+                  <button onClick={() => { setEditBody(comment.body); setEditOpen(true); }} className="text-xs text-gray-400 hover:text-gray-700">
+                    Edit
+                  </button>
+                )}
+                {canDelete && !editOpen && (
                   <button
                     onClick={() => handleDelete(comment.id)}
                     disabled={deleting}
@@ -130,11 +191,38 @@ function CommentItem({
                         <span className="text-sm font-semibold">{reply.user}</span>
                         <span className="text-xs text-gray-400">{new Date(reply.created_at).toLocaleDateString()}</span>
                       </div>
-                      <p className="text-sm text-gray-800 leading-relaxed whitespace-pre-wrap">{reply.body}</p>
-                      {canDeleteReply && (
-                        <button onClick={() => onDelete(reply.id)} className="text-xs text-gray-400 hover:text-red-600 mt-1">
-                          Delete
-                        </button>
+                      {editingReplyId === reply.id ? (
+                        <div className="mt-1 space-y-1.5">
+                          <textarea
+                            rows={2}
+                            value={editReplyBody}
+                            onChange={e => setEditReplyBody(e.target.value.slice(0, MAX_COMMENT))}
+                            className="w-full text-sm border rounded px-3 py-2 resize-none focus:outline-none"
+                            style={{ borderColor: 'var(--border)' }}
+                          />
+                          <div className="flex gap-2">
+                            <button onClick={() => submitReplyEdit(reply.id)} disabled={editReplySaving} className="text-xs px-3 py-1.5 rounded font-medium text-white disabled:opacity-50" style={{ background: 'var(--accent)' }}>
+                              {editReplySaving ? 'Saving…' : 'Save'}
+                            </button>
+                            <button onClick={() => setEditingReplyId(null)} className="text-xs px-3 py-1.5 rounded border hover:bg-gray-50">Cancel</button>
+                          </div>
+                        </div>
+                      ) : (
+                        <p className="text-sm text-gray-800 leading-relaxed whitespace-pre-wrap">{reply.body}</p>
+                      )}
+                      {editingReplyId !== reply.id && (
+                        <div className="flex gap-3 mt-1">
+                          {currentUser && !reply.is_deleted && reply.user === currentUser && (
+                            <button onClick={() => { setEditReplyBody(reply.body); setEditingReplyId(reply.id); }} className="text-xs text-gray-400 hover:text-gray-700">
+                              Edit
+                            </button>
+                          )}
+                          {canDeleteReply && (
+                            <button onClick={() => onDelete(reply.id)} className="text-xs text-gray-400 hover:text-red-600">
+                              Delete
+                            </button>
+                          )}
+                        </div>
                       )}
                     </>
                   )}
@@ -196,6 +284,14 @@ export default function ArticleDetail({ params }: { params: Promise<{ id: string
   const [commentError, setCommentError] = useState('');
   const [liking, setLiking] = useState(false);
   const [likeError, setLikeError] = useState('');
+  const [copied, setCopied] = useState(false);
+
+  function handleShare() {
+    navigator.clipboard.writeText(window.location.href).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    });
+  }
 
   if (isLoading) return (
     <div className="max-w-3xl mx-auto px-4 py-8 animate-pulse">
@@ -312,6 +408,13 @@ export default function ArticleDetail({ params }: { params: Promise<{ id: string
           <CommentIcon />
           <span>{article.comment_count ?? 0}</span>
         </div>
+        <button
+          onClick={handleShare}
+          className="ml-auto flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-800 transition-colors"
+        >
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+          <span>{copied ? 'Copied!' : 'Share'}</span>
+        </button>
       </div>
 
       {article.sources?.length > 0 && (

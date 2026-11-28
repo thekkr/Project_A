@@ -18,6 +18,7 @@ from .serializers import (
     ArticleWriteSerializer,
     CategorySerializer,
     CommentCreateSerializer,
+    CommentEditSerializer,
     CommentSerializer,
     InlineImageListSerializer,
     InlineImageSerializer,
@@ -200,10 +201,23 @@ class ArticleViewSet(viewsets.ModelViewSet):
         return Response(CommentSerializer(full).data, status=status.HTTP_201_CREATED)
 
 
-class CommentViewSet(mixins.DestroyModelMixin, viewsets.GenericViewSet):
+class CommentViewSet(mixins.DestroyModelMixin, mixins.UpdateModelMixin, viewsets.GenericViewSet):
     queryset = Comment.objects.all()
     serializer_class = CommentSerializer
     permission_classes = [IsAuthenticated]
+
+    def get_serializer_class(self):
+        if self.action in ('update', 'partial_update'):
+            return CommentEditSerializer
+        return CommentSerializer
+
+    def perform_update(self, serializer):
+        instance = serializer.instance
+        if instance.user != self.request.user:
+            raise PermissionDenied('Cannot edit this comment.')
+        if instance.is_deleted:
+            raise PermissionDenied('Cannot edit a deleted comment.')
+        serializer.save()
 
     def perform_destroy(self, instance):
         user = self.request.user

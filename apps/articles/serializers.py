@@ -328,6 +328,20 @@ class CommentCreateSerializer(serializers.ModelSerializer):
         return stripped
 
 
+class CommentEditSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Comment
+        fields = ('body',)
+
+    def validate_body(self, value):
+        stripped = value.strip()
+        if not stripped:
+            raise serializers.ValidationError('Comment cannot be empty.')
+        if len(stripped) > 2000:
+            raise serializers.ValidationError('Comment too long (max 2000 characters).')
+        return stripped
+
+
 class InlineImageListSerializer(serializers.ModelSerializer):
     url = serializers.SerializerMethodField()
     uploaded_by = serializers.StringRelatedField()
