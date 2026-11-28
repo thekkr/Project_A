@@ -104,6 +104,27 @@ class Comment(models.Model):
         return f'Comment by {self.user} on "{self.article.title}"'
 
 
+class Notification(models.Model):
+    PUBLISHED = 'PUBLISHED'
+    NEEDS_REVISION = 'NEEDS_REVISION'
+    TYPE_CHOICES = [
+        (PUBLISHED, 'Article Published'),
+        (NEEDS_REVISION, 'Revision Requested'),
+    ]
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='notifications')
+    article = models.ForeignKey('Article', on_delete=models.CASCADE, related_name='notifications')
+    type = models.CharField(max_length=20, choices=TYPE_CHOICES)
+    read = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f'{self.type} notification for {self.user}'
+
+
 class InlineImage(models.Model):
     image = models.ImageField(upload_to='inline/')
     uploaded_by = models.ForeignKey(

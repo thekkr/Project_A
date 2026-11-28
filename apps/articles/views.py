@@ -10,7 +10,7 @@ from rest_framework.response import Response
 from apps.users.permissions import CanEditArticle, CanUpdateArticle, IsAdminRole, IsAuthorOrEditorRole, IsAuthorRole, _is_admin
 
 from .filters import ArticleFilter
-from .models import Article, ArticleVersion, Category, Comment, InlineImage, Like
+from .models import Article, ArticleVersion, Category, Comment, InlineImage, Like, Notification
 from .serializers import (
     ArticleDetailSerializer,
     ArticleListSerializer,
@@ -20,6 +20,7 @@ from .serializers import (
     CommentCreateSerializer,
     CommentEditSerializer,
     CommentSerializer,
+    NotificationSerializer,
     InlineImageListSerializer,
     InlineImageSerializer,
 )
@@ -227,3 +228,30 @@ class CommentViewSet(mixins.DestroyModelMixin, mixins.UpdateModelMixin, viewsets
         instance.is_deleted = True
         instance.body = ''
         instance.save(update_fields=['is_deleted', 'body'])
+
+
+class NotificationViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
+    serializer_class = NotificationSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        return Notification.objects.filter(user=self.request.user).select_related('article')
+
+    @action(detail=True, methods=['post'])
+    def read(self, request, pk=None):
+        notif = self.get_object()
+        if notif.user != request.user:
+            raise PermissionDenied()
+        notif.read = True
+        notif.save(update_fields=['read'])
+        return Response({'ok': True})
+
+    @action(detail=False, methods=['post'], url_path='read-all')
+    def read_all(self, request):
+        self.get_queryset().filter(read=False).update(read=True)
+        return Response({'ok': True})
+
+    @action(detail=False, methods=['get'], url_path='unread-count')
+    def unread_count(self, request):
+        count = self.get_queryset().filter(read=False).count()
+        return Response({'count': count})

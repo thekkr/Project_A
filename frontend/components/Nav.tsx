@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useState, useEffect, useRef } from 'react';
 import { logout, isLoggedIn } from '@/lib/auth';
-import useSWR from 'swr';
+import useSWR, { mutate } from 'swr';
 import api from '@/lib/api';
 import { LimelightNav, NavItem } from '@/components/ui/limelight-nav';
 
@@ -54,6 +54,74 @@ function IcoChevron() {
     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
       <polyline points="6 9 12 15 18 9" />
     </svg>
+  );
+}
+
+function IcoBell() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+      <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+    </svg>
+  );
+}
+
+function NotifDropdown({ onClose }: { onClose: () => void }) {
+  const { data: notifs, isLoading } = useSWR('/notifications/', fetcher);
+  const router = useRouter();
+
+  async function markRead(id: number, articleId: number) {
+    await api.post(`/notifications/${id}/read/`);
+    mutate('/notifications/');
+    mutate('/notifications/unread-count/');
+    onClose();
+    router.push(`/articles/${articleId}`);
+  }
+
+  async function markAllRead() {
+    await api.post('/notifications/read-all/');
+    mutate('/notifications/');
+    mutate('/notifications/unread-count/');
+  }
+
+  const items: any[] = notifs?.results ?? notifs ?? [];
+
+  return (
+    <div className="absolute right-0 mt-2 w-80 bg-white border rounded-xl shadow-xl z-50 overflow-hidden" style={{ borderColor: 'var(--border)' }}>
+      <div className="flex items-center justify-between px-4 py-3 border-b" style={{ borderColor: 'var(--border)' }}>
+        <span className="text-sm font-semibold">Notifications</span>
+        {items.some((n: any) => !n.read) && (
+          <button onClick={markAllRead} className="text-xs text-gray-400 hover:text-gray-700">Mark all read</button>
+        )}
+      </div>
+      <div className="max-h-80 overflow-y-auto">
+        {isLoading && <p className="text-sm text-gray-400 px-4 py-6 text-center">Loading…</p>}
+        {!isLoading && items.length === 0 && (
+          <p className="text-sm text-gray-400 px-4 py-6 text-center">No notifications yet.</p>
+        )}
+        {items.map((n: any) => (
+          <button
+            key={n.id}
+            onClick={() => markRead(n.id, n.article_id)}
+            className={`w-full text-left px-4 py-3 border-b last:border-0 hover:bg-gray-50 transition-colors ${!n.read ? 'bg-blue-50/40' : ''}`}
+            style={{ borderColor: 'var(--border)' }}
+          >
+            <div className="flex items-start gap-3">
+              <span className={`mt-0.5 text-xs px-1.5 py-0.5 rounded font-medium flex-shrink-0 ${n.type === 'PUBLISHED' ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'}`}>
+                {n.type === 'PUBLISHED' ? '✓' : '↩'}
+              </span>
+              <div className="min-w-0">
+                <p className="text-sm text-gray-800 leading-snug truncate font-medium">{n.article_title}</p>
+                <p className="text-xs text-gray-500 mt-0.5">
+                  {n.type === 'PUBLISHED' ? 'Published' : 'Revision requested'} · {new Date(n.created_at).toLocaleDateString()}
+                </p>
+              </div>
+              {!n.read && <span className="ml-auto mt-1.5 w-2 h-2 rounded-full bg-blue-500 flex-shrink-0" />}
+            </div>
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -111,11 +179,19 @@ export default function Nav() {
   const router   = useRouter();
   const [loggedIn, setLoggedIn] = useState(false);
   const [dropOpen, setDropOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
   const dropRefDesktop = useRef<HTMLDivElement>(null);
   const dropRefMobile  = useRef<HTMLDivElement>(null);
+  const notifRef       = useRef<HTMLDivElement>(null);
 
   useEffect(() => { setLoggedIn(isLoggedIn()); }, []);
   const { data: me } = useSWR(loggedIn ? '/users/me/' : null, fetcher);
+  const { data: unreadData } = useSWR(
+    loggedIn ? '/notifications/unread-count/' : null,
+    fetcher,
+    { refreshInterval: 60000 },
+  );
+  const unreadCount: number = unreadData?.count ?? 0;
 
   const isAuthor = !!me?.roles?.some((r: any) => r.name === 'AUTHOR');
   const isEditor = !!me?.roles?.some((r: any) => r.name === 'EDITOR');
@@ -126,6 +202,8 @@ export default function Nav() {
       const t = e.target as Node;
       if (!dropRefDesktop.current?.contains(t) && !dropRefMobile.current?.contains(t))
         setDropOpen(false);
+      if (!notifRef.current?.contains(t))
+        setNotifOpen(false);
     }
     document.addEventListener('mousedown', onOutside);
     return () => document.removeEventListener('mousedown', onOutside);
@@ -176,6 +254,26 @@ export default function Nav() {
               {IcoWrite}
               Write
             </Link>
+          )}
+
+          {loggedIn && me && (
+            <div className="relative" ref={notifRef}>
+              <button
+                onClick={() => setNotifOpen(o => !o)}
+                className="relative flex items-center hover:opacity-80 focus:outline-none p-1"
+                style={{ color: 'var(--nav-link)' }}
+                title="Notifications"
+              >
+                <IcoBell />
+                {unreadCount > 0 && (
+                  <span className="absolute -top-0.5 -right-0.5 w-4 h-4 rounded-full text-white flex items-center justify-center font-bold"
+                    style={{ background: 'var(--accent)', fontSize: 9 }}>
+                    {unreadCount > 9 ? '9+' : unreadCount}
+                  </span>
+                )}
+              </button>
+              {notifOpen && <NotifDropdown onClose={() => setNotifOpen(false)} />}
+            </div>
           )}
 
           {loggedIn && me && (

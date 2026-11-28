@@ -2,7 +2,7 @@ import bleach
 from bleach.css_sanitizer import CSSSanitizer
 from rest_framework import serializers
 
-from .models import Article, ArticleVersion, Category, Comment, InlineImage, Like
+from .models import Article, ArticleVersion, Category, Comment, InlineImage, Like, Notification
 
 ALLOWED_TAGS = [
     'p', 'br', 'strong', 'em', 'u', 's',
@@ -340,6 +340,16 @@ class CommentEditSerializer(serializers.ModelSerializer):
         if len(stripped) > 2000:
             raise serializers.ValidationError('Comment too long (max 2000 characters).')
         return stripped
+
+
+class NotificationSerializer(serializers.ModelSerializer):
+    article_id = serializers.IntegerField(source='article.id', read_only=True)
+    article_title = serializers.CharField(source='article.title', read_only=True)
+
+    class Meta:
+        model = Notification
+        fields = ('id', 'type', 'article_id', 'article_title', 'read', 'created_at')
+        read_only_fields = fields
 
 
 class InlineImageListSerializer(serializers.ModelSerializer):

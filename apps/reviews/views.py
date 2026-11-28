@@ -5,7 +5,7 @@ from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from apps.articles.models import Article
+from apps.articles.models import Article, Notification
 from apps.articles.serializers import ArticleDetailSerializer
 from apps.users.permissions import IsEditorRole, IsNotArticleAuthor
 
@@ -122,6 +122,7 @@ class ReviewViewSet(viewsets.ViewSet):
             article.status = Article.PUBLISHED
             article.save(update_fields=['status', 'updated_at'])
             ReviewAssignment.objects.filter(article=article).delete()
+            Notification.objects.create(user=article.author, article=article, type=Notification.PUBLISHED)
 
         return Response(ArticleDetailSerializer(article).data)
 
@@ -168,6 +169,7 @@ class ReviewViewSet(viewsets.ViewSet):
             )
             article.status = Article.NEEDS_REVISION
             article.save(update_fields=['status', 'updated_at'])
+            Notification.objects.create(user=article.author, article=article, type=Notification.NEEDS_REVISION)
 
         return Response(ArticleDetailSerializer(article).data)
 
