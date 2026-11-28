@@ -265,6 +265,7 @@ export default function RichTextEditor({ value, onChange, placeholder = 'Write y
     top: number; left: number; align: string; width: string; caption: string;
   } | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [linkModal, setLinkModal] = useState<{ visible: boolean; url: string }>({ visible: false, url: '' });
   const [imagePickerOpen, setImagePickerOpen] = useState(false);
   const [ytModalOpen, setYtModalOpen] = useState(false);
@@ -374,16 +375,22 @@ export default function RichTextEditor({ value, onChange, placeholder = 'Write y
   const doUpload = useCallback(async (file: File) => {
     if (!editor) return;
     setUploadError(null);
+    setUploadProgress(0);
     const form = new FormData();
     form.append('image', file);
     try {
       const { data } = await api.post('/articles/upload-image/', form, {
         headers: { 'Content-Type': 'multipart/form-data' },
+        onUploadProgress: (e: any) => {
+          if (e.total) setUploadProgress(Math.round((e.loaded / e.total) * 100));
+        },
       });
       editor.chain().focus().insertFigure({ src: data.url, align: 'center', width: '100%', caption: '' }).run();
     } catch (err: any) {
       const msg = err?.response?.data?.image?.[0] || err?.response?.data?.detail || 'Image upload failed.';
       setUploadError(msg);
+    } finally {
+      setUploadProgress(null);
     }
   }, [editor]);  // drag-drop on editor area still uses this directly
 
@@ -534,6 +541,17 @@ export default function RichTextEditor({ value, onChange, placeholder = 'Write y
         <ToolBtn onClick={() => editor.chain().focus().redo().run()} active={false} title="Redo (Ctrl+Y)">↪</ToolBtn>
       </div>
 
+      {uploadProgress !== null && (
+        <div className="px-3 py-2 border-b bg-blue-50">
+          <div className="flex items-center gap-2 text-xs text-blue-700 mb-1">
+            <span>Uploading image…</span>
+            <span className="ml-auto font-medium">{uploadProgress}%</span>
+          </div>
+          <div className="w-full h-1 bg-blue-200 rounded-full overflow-hidden">
+            <div className="h-full bg-blue-500 transition-all duration-150" style={{ width: `${uploadProgress}%` }} />
+          </div>
+        </div>
+      )}
       {uploadError && (
         <div className="flex items-center gap-2 px-3 py-2 bg-red-50 border-b border-red-200 text-red-700 text-xs">
           <span>{uploadError}</span>
