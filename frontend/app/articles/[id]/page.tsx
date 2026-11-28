@@ -35,9 +35,9 @@ type Comment = {
 };
 
 function CommentItem({
-  comment, articleId, currentUser, onDelete,
+  comment, articleId, currentUser, isAdmin, onDelete,
 }: {
-  comment: Comment; articleId: string; currentUser: string | null; onDelete: (id: number) => Promise<void>;
+  comment: Comment; articleId: string; currentUser: string | null; isAdmin: boolean; onDelete: (id: number) => Promise<void>;
 }) {
   const [replyOpen, setReplyOpen] = useState(false);
   const [replyBody, setReplyBody] = useState('');
@@ -45,7 +45,7 @@ function CommentItem({
   const [error, setError] = useState('');
   const [deleting, setDeleting] = useState(false);
 
-  const canDelete = currentUser && !comment.is_deleted && comment.user === currentUser;
+  const canDelete = currentUser && !comment.is_deleted && (comment.user === currentUser || isAdmin);
 
   async function submitReply() {
     if (!replyBody.trim()) return;
@@ -114,7 +114,7 @@ function CommentItem({
       {comment.replies?.length > 0 && (
         <div className="ml-11 space-y-3 border-l-2 pl-4" style={{ borderColor: 'rgba(0,0,0,0.06)' }}>
           {comment.replies.map(reply => {
-            const canDeleteReply = currentUser && !reply.is_deleted && reply.user === currentUser;
+            const canDeleteReply = currentUser && !reply.is_deleted && (reply.user === currentUser || isAdmin);
             return (
               <div key={reply.id} className="flex gap-3">
                 <div className="w-6 h-6 rounded-full flex-shrink-0 flex items-center justify-center text-xs font-bold"
@@ -189,6 +189,7 @@ export default function ArticleDetail({ params }: { params: Promise<{ id: string
   );
   const { data: me } = useSWR(loggedIn ? '/users/me/' : null, fetcher);
   const currentUser: string | null = me?.username ?? null;
+  const isAdmin: boolean = me?.roles?.some((r: any) => r.name === 'ADMIN') ?? false;
 
   const [commentBody, setCommentBody] = useState('');
   const [posting, setPosting] = useState(false);
@@ -217,7 +218,7 @@ export default function ArticleDetail({ params }: { params: Promise<{ id: string
     setLikeError('');
     try {
       const { data } = await api.post(`/articles/${id}/like/`);
-      mutateArticle({ ...article, is_liked: data.liked, like_count: data.count }, false);
+      mutateArticle({ ...article, is_liked: data.liked, like_count: data.count });
     } catch {
       setLikeError('Could not update like. Try again.');
     } finally {
@@ -404,6 +405,7 @@ export default function ArticleDetail({ params }: { params: Promise<{ id: string
                 comment={c}
                 articleId={id}
                 currentUser={currentUser}
+                isAdmin={isAdmin}
                 onDelete={handleDeleteComment}
               />
             ))}
