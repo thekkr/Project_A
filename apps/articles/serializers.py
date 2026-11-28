@@ -114,6 +114,13 @@ class ArticleVersionSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
+def _reading_time(body: str) -> int:
+    import re
+    text = re.sub(r'<[^>]+>', '', body or '')
+    words = len(text.split())
+    return max(1, round(words / 200))
+
+
 class ArticleListSerializer(serializers.ModelSerializer):
     author = serializers.StringRelatedField()
     author_username = serializers.CharField(source='author.username', read_only=True)
@@ -122,10 +129,11 @@ class ArticleListSerializer(serializers.ModelSerializer):
     revision_round = serializers.SerializerMethodField()
     like_count = serializers.SerializerMethodField()
     comment_count = serializers.SerializerMethodField()
+    reading_time = serializers.SerializerMethodField()
 
     class Meta:
         model = Article
-        fields = ('id', 'title', 'author', 'author_username', 'categories', 'status', 'featured_image', 'cover_image', 'created_at', 'reviewer', 'revision_round', 'like_count', 'comment_count')
+        fields = ('id', 'title', 'author', 'author_username', 'categories', 'status', 'featured_image', 'cover_image', 'created_at', 'reviewer', 'revision_round', 'like_count', 'comment_count', 'reading_time')
         read_only_fields = fields
 
     def get_reviewer(self, obj):
@@ -147,6 +155,9 @@ class ArticleListSerializer(serializers.ModelSerializer):
             return obj.comment_count_ann
         return obj.comments.filter(is_deleted=False).count()
 
+    def get_reading_time(self, obj):
+        return _reading_time(obj.body)
+
 
 class ReviewHistorySerializer(serializers.Serializer):
     id = serializers.IntegerField()
@@ -165,6 +176,7 @@ class ArticleDetailSerializer(serializers.ModelSerializer):
     like_count = serializers.SerializerMethodField()
     is_liked = serializers.SerializerMethodField()
     comment_count = serializers.SerializerMethodField()
+    reading_time = serializers.SerializerMethodField()
 
     class Meta:
         model = Article
@@ -173,7 +185,7 @@ class ArticleDetailSerializer(serializers.ModelSerializer):
             'author', 'author_username', 'categories', 'status',
             'created_at', 'updated_at',
             'versions', 'sources', 'review_history',
-            'like_count', 'is_liked', 'comment_count',
+            'like_count', 'is_liked', 'comment_count', 'reading_time',
         )
         read_only_fields = fields
 
@@ -192,6 +204,9 @@ class ArticleDetailSerializer(serializers.ModelSerializer):
         if hasattr(obj, 'comment_count_ann'):
             return obj.comment_count_ann
         return obj.comments.filter(is_deleted=False).count()
+
+    def get_reading_time(self, obj):
+        return _reading_time(obj.body)
 
 
 class ArticleWriteSerializer(serializers.ModelSerializer):

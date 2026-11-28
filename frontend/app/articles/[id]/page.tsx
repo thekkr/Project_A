@@ -247,23 +247,42 @@ export default function ArticleDetail({ params }: { params: Promise<{ id: string
     mutate(`/articles/${id}/comments/`);
   }
 
-  return (
-    <div className="max-w-3xl mx-auto px-4 py-8">
-      {article.cover_image && (
-        <div className="rounded-xl overflow-hidden mb-6 aspect-video bg-gray-100">
-          <img src={article.cover_image} alt={article.title} className="w-full h-full object-cover" />
-        </div>
-      )}
+  const readingTime = article.reading_time ?? 1;
+  const metaLine = (textColor: string, bgBadge: string) => (
+    <p className={`text-sm mb-6 ${textColor}`}>
+      {article.author_username
+        ? <Link href={`/authors/${article.author_username}`} className="hover:underline font-medium">{article.author}</Link>
+        : article.author
+      }
+      {' '}· {article.categories?.map((c: any) => c.name).join(', ')}
+      {' '}· {new Date(article.created_at).toLocaleDateString()}
+      {' '}· {readingTime} min read
+      <span className={`ml-2 px-2 py-0.5 rounded text-xs font-medium ${bgBadge}`}>{article.status}</span>
+    </p>
+  );
 
-      <h1 className="text-3xl font-bold mb-2" style={{ fontFamily: 'var(--font-display, Georgia, serif)', lineHeight: 1.15, textWrap: 'balance' } as React.CSSProperties}>{article.title}</h1>
-      <p className="text-sm text-gray-500 mb-6">
-        {article.author_username
-          ? <Link href={`/authors/${article.author_username}`} className="hover:underline font-medium">{article.author}</Link>
-          : article.author
-        }
-        {' '}· {article.categories?.map((c: any) => c.name).join(', ')} · {new Date(article.created_at).toLocaleDateString()}
-        <span className="ml-2 px-2 py-0.5 bg-gray-100 rounded text-xs font-medium">{article.status}</span>
-      </p>
+  return (
+    <div>
+      {article.cover_image ? (
+        <div className="relative w-full overflow-hidden" style={{ height: 'clamp(260px, 42vw, 480px)' }}>
+          <img src={article.cover_image} alt={article.title} className="w-full h-full object-cover" />
+          <div className="absolute inset-0" style={{ background: 'linear-gradient(to top, rgba(0,0,0,0.80) 0%, rgba(0,0,0,0.18) 55%, transparent 100%)' }} />
+          <div className="absolute bottom-0 left-0 right-0">
+            <div className="max-w-3xl mx-auto px-4 pb-8">
+              <h1 className="text-3xl font-bold text-white mb-2" style={{ fontFamily: 'var(--font-display, Georgia, serif)', lineHeight: 1.15, textWrap: 'balance' } as React.CSSProperties}>{article.title}</h1>
+              {metaLine('text-white/70', 'bg-white/20 text-white')}
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      <div className="max-w-3xl mx-auto px-4 py-8">
+        {!article.cover_image && (
+          <>
+            <h1 className="text-3xl font-bold mb-2" style={{ fontFamily: 'var(--font-display, Georgia, serif)', lineHeight: 1.15, textWrap: 'balance' } as React.CSSProperties}>{article.title}</h1>
+            {metaLine('text-gray-500', 'bg-gray-100 text-gray-700')}
+          </>
+        )}
 
       <div
         className="prose max-w-none mb-10 article-body"
@@ -391,6 +410,7 @@ export default function ArticleDetail({ params }: { params: Promise<{ id: string
           </div>
         )}
       </div>
+    </div>
     </div>
   );
 }

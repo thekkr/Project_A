@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import useSWR from 'swr';
 import api from '@/lib/api';
 import Link from 'next/link';
@@ -16,10 +16,16 @@ const GRADIENTS = [
 
 export default function Home() {
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [category, setCategory] = useState('');
 
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(search), 350);
+    return () => clearTimeout(t);
+  }, [search]);
+
   const params = new URLSearchParams({ status: 'PUBLISHED' });
-  if (search) params.set('search', search);
+  if (debouncedSearch) params.set('search', debouncedSearch);
   if (category) params.set('category', category);
 
   const { data: articles, isLoading } = useSWR(`/articles/?${params}`, fetcher);
@@ -27,7 +33,7 @@ export default function Home() {
   const { data: categories } = useSWR('/categories/', fetcher);
 
   const featured: any[] = allPublished?.results?.slice(0, 3) ?? [];
-  const isFiltered = !!(search || category);
+  const isFiltered = !!(debouncedSearch || category);
 
   return (
     <div>
@@ -225,6 +231,11 @@ export default function Home() {
                         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
                         {a.comment_count ?? 0}
                       </span>
+                      {a.reading_time && (
+                        <span className="text-xs" style={{ color: 'var(--muted)' }}>
+                          {a.reading_time} min read
+                        </span>
+                      )}
                     </div>
                   </div>
                 </Link>
